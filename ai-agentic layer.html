@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LlullGen — Target AI / Agent Layer Architecture</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --bg-soft: #111933;
+    --panel: #151d3a;
+    --panel-2: #1b2547;
+    --ink: #e8ecff;
+    --ink-dim: #aab3d6;
+    --accent: #7c9cff;
+    --accent-2: #a885ff;
+    --accent-3: #4fd1c5;
+    --accent-4: #f6a96a;
+    --accent-5: #ff7d9b;
+    --accent-6: #6fe3a1;
+    --accent-7: #d1d5ff;
+    --ok: #4ade80;
+    --warn: #fbbf24;
+    --bad: #f87171;
+    --border: rgba(255,255,255,0.08);
+    --border-strong: rgba(255,255,255,0.16);
+    --shadow: 0 10px 30px rgba(0,0,0,0.35);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: radial-gradient(1200px 800px at 10% -10%, #1a2352 0%, transparent 60%),
+                radial-gradient(1000px 700px at 110% 10%, #2a1f5a 0%, transparent 55%),
+                var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    line-height: 1.5;
+    min-height: 100%;
+  }
+
+  .page { max-width: 1400px; margin: 0 auto; padding: 32px 24px 80px; }
+
+  header.hero {
+    background: linear-gradient(135deg, rgba(124,156,255,0.18), rgba(168,133,255,0.12) 40%, rgba(79,209,197,0.10));
+    border: 1px solid var(--border-strong);
+    border-radius: 20px;
+    padding: 28px 32px;
+    box-shadow: var(--shadow);
+    margin-bottom: 28px;
+    position: relative; overflow: hidden;
+  }
+  header.hero::after{
+    content:""; position:absolute; inset:-1px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.06), transparent);
+    mix-blend-mode: overlay; pointer-events:none;
+  }
+  .hero-kicker {
+    display: inline-block;
+    text-transform: uppercase; letter-spacing: 0.16em;
+    font-size: 11px; color: var(--accent-3);
+    background: rgba(79,209,197,0.08);
+    border: 1px solid rgba(79,209,197,0.25);
+    padding: 5px 10px; border-radius: 999px;
+    margin-bottom: 14px;
+  }
+  .hero h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: -0.01em; }
+  .hero h1 span.grad {
+    background: linear-gradient(90deg, var(--accent), var(--accent-2) 55%, var(--accent-3));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .hero p { margin: 0; color: var(--ink-dim); max-width: 980px; }
+
+  .hero-meta {
+    display: grid; grid-template-columns: repeat(4, minmax(0,1fr));
+    gap: 12px; margin-top: 20px;
+  }
+  .metric {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    border-radius: 14px; padding: 12px 14px;
+  }
+  .metric .label { font-size: 11px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.12em; }
+  .metric .value { font-size: 18px; font-weight: 600; margin-top: 4px; }
+  .metric .value.good { color: var(--ok); }
+  .metric .value.warn { color: var(--warn); }
+  .metric .value.bad { color: var(--bad); }
+
+  /* Legend */
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 10px;
+    margin: 18px 0 24px;
+  }
+  .chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 6px 12px; border-radius: 999px; font-size: 12px; color: var(--ink-dim);
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .dot.l1 { background: var(--accent); }
+  .dot.l2 { background: var(--accent-2); }
+  .dot.l3 { background: var(--accent-3); }
+  .dot.l4 { background: var(--accent-4); }
+  .dot.l5 { background: var(--accent-5); }
+  .dot.l6 { background: var(--accent-6); }
+  .dot.l7 { background: var(--accent-7); }
+
+  /* Flow arrow between layers */
+  .flow-arrow {
+    display: flex; flex-direction: column; align-items: center;
+    margin: -6px 0 -6px;
+    color: var(--ink-dim);
+    font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .flow-arrow .line {
+    width: 2px; height: 22px;
+    background: linear-gradient(180deg, var(--border-strong), transparent);
+  }
+  .flow-arrow .badge {
+    margin: 6px 0;
+    background: var(--panel-2);
+    border: 1px solid var(--border-strong);
+    padding: 4px 10px; border-radius: 999px;
+    color: var(--ink);
+  }
+  .flow-arrow .line.down {
+    background: linear-gradient(180deg, transparent, var(--border-strong));
+  }
+  .flow-arrow .caret {
+    width: 0; height: 0;
+    border-left: 7px solid transparent;
+    border-right: 7px solid transparent;
+    border-top: 10px solid var(--border-strong);
+    margin-top: 2px;
+  }
+
+  /* Layer card */
+  .layer {
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    border: 1px solid var(--border-strong);
+    border-radius: 18px;
+    padding: 20px 22px;
+    box-shadow: var(--shadow);
+    position: relative;
+  }
+  .layer + .layer { margin-top: 10px; }
+  .layer-head {
+    display: flex; align-items: center; gap: 14px;
+    margin-bottom: 14px;
+  }
+  .layer-index {
+    width: 44px; height: 44px; border-radius: 12px;
+    display: grid; place-items: center;
+    font-weight: 700; font-size: 18px;
+    color: #0b1020;
+    flex-shrink: 0;
+  }
+  .layer-head h2 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
+  .layer-head .tag {
+    margin-left: auto;
+    font-size: 11px; color: var(--ink-dim);
+    text-transform: uppercase; letter-spacing: 0.12em;
+  }
+
+  .l1 .layer-index { background: linear-gradient(135deg, var(--accent), #5b7cff); }
+  .l2 .layer-index { background: linear-gradient(135deg, var(--accent-2), #7a55e0); }
+  .l3 .layer-index { background: linear-gradient(135deg, var(--accent-3), #30a89c); }
+  .l4 .layer-index { background: linear-gradient(135deg, var(--accent-4), #d97f3c); }
+  .l5 .layer-index { background: linear-gradient(135deg, var(--accent-5), #d85472); }
+  .l6 .layer-index { background: linear-gradient(135deg, var(--accent-6), #3eb37a); }
+  .l7 .layer-index { background: linear-gradient(135deg, var(--accent-7), #aab3d6); }
+
+  .l1 { border-left: 3px solid var(--accent); }
+  .l2 { border-left: 3px solid var(--accent-2); }
+  .l3 { border-left: 3px solid var(--accent-3); }
+  .l4 { border-left: 3px solid var(--accent-4); }
+  .l5 { border-left: 3px solid var(--accent-5); }
+  .l6 { border-left: 3px solid var(--accent-6); }
+  .l7 { border-left: 3px solid var(--accent-7); }
+
+  /* Tiles inside layers */
+  .tiles {
+    display: grid; gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  }
+  .tile {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    border-radius: 14px; padding: 12px 14px;
+    transition: transform .18s ease, border-color .18s ease, background .18s ease;
+    min-height: 88px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .tile:hover {
+    transform: translateY(-2px);
+    border-color: var(--border-strong);
+    background: rgba(255,255,255,0.05);
+  }
+  .tile .t-title { font-weight: 600; font-size: 14px; }
+  .tile .t-desc { font-size: 12.5px; color: var(--ink-dim); }
+  .tile .t-tag {
+    margin-top: 4px;
+    display: inline-block; font-size: 10.5px;
+    color: var(--ink);
+    background: rgba(124,156,255,0.15);
+    border: 1px solid rgba(124,156,255,0.3);
+    padding: 2px 8px; border-radius: 999px;
+    width: fit-content;
+  }
+  .tile.deterministic .t-tag { background: rgba(74,222,128,0.14); border-color: rgba(74,222,128,0.3); }
+  .tile.registry .t-tag { background: rgba(79,209,197,0.14); border-color: rgba(79,209,197,0.32); }
+  .tile.llm .t-tag { background: rgba(246,169,106,0.16); border-color: rgba(246,169,106,0.3); }
+  .tile.governance .t-tag { background: rgba(168,133,255,0.16); border-color: rgba(168,133,255,0.32); }
+  .tile.enforcement .t-tag { background: rgba(255,125,155,0.16); border-color: rgba(255,125,155,0.32); }
+
+  /* Control plane special panel */
+  .cp-grid {
+    display: grid; gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  }
+  .cp-tile {
+    background: linear-gradient(135deg, rgba(168,133,255,0.10), rgba(124,156,255,0.06));
+    border: 1px solid rgba(168,133,255,0.25);
+    border-radius: 14px; padding: 14px;
+  }
+  .cp-tile h4 { margin: 0 0 4px; font-size: 14px; }
+  .cp-tile p { margin: 0; font-size: 12.5px; color: var(--ink-dim); }
+  .cp-tile .spec {
+    margin-top: 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px; color: #cfd8ff;
+    background: rgba(0,0,0,0.25);
+    border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 8px;
+    overflow-x: auto; white-space: nowrap;
+  }
+
+  /* Cross-cutting panel (observability) */
+  .cross {
+    display: grid; gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  }
+
+  /* Footer summary */
+  .summary-grid {
+    display: grid; gap: 14px; margin-top: 28px;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  }
+  .summary-card {
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    border: 1px solid var(--border-strong);
+    border-radius: 16px; padding: 18px;
+    box-shadow: var(--shadow);
+  }
+  .summary-card h3 { margin: 0 0 8px; font-size: 15px; }
+  .summary-card p { margin: 0; font-size: 13px; color: var(--ink-dim); }
+  .summary-card .kpi {
+    font-size: 26px; font-weight: 700;
+    background: linear-gradient(90deg, var(--accent), var(--accent-3));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    margin-bottom: 2px;
+  }
+  .summary-card.warn .kpi { background: linear-gradient(90deg, var(--accent-4), var(--accent-5)); -webkit-background-clip: text; background-clip: text; color: transparent;}
+  .summary-card.good .kpi { background: linear-gradient(90deg, var(--ok), var(--accent-3)); -webkit-background-clip: text; background-clip: text; color: transparent;}
+
+  /* Score meter */
+  .meter { margin-top: 14px; }
+  .meter .bar { height: 8px; width: 100%; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+  .meter .fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--bad), var(--warn) 45%, var(--ok));
+    border-radius: 999px;
+  }
+  .meter .ticks {
+    display: flex; justify-content: space-between;
+    font-size: 11px; color: var(--ink-dim); margin-top: 6px;
+  }
+  .cur-marker {
+    position: relative; height: 0;
+  }
+  .cur-marker span {
+    position: absolute; top: -22px; transform: translateX(-50%);
+    font-size: 11px; color: var(--ink);
+    background: var(--panel-2); border: 1px solid var(--border-strong);
+    padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+  }
+
+  footer {
+    margin-top: 30px;
+    color: var(--ink-dim); font-size: 12px; text-align: center;
+  }
+  footer code { color: var(--ink); }
+
+  /* Collapsible details */
+  details {
+    margin-top: 14px;
+    background: rgba(0,0,0,0.18);
+    border: 1px dashed var(--border-strong);
+    border-radius: 12px; padding: 10px 14px;
+  }
+  details[open] summary { color: var(--ink); }
+  summary {
+    cursor: pointer; font-size: 13px; color: var(--ink-dim);
+    outline: none; user-select: none;
+  }
+  details ul { margin: 10px 0 4px 18px; padding: 0; font-size: 12.5px; color: var(--ink); }
+  details ul li { margin-bottom: 4px; }
+
+  @media (max-width: 720px) {
+    .hero h1 { font-size: 22px; }
+    .hero-meta { grid-template-columns: repeat(2, 1fr); }
+    .layer-head h2 { font-size: 17px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- HERO -->
+  <header class="hero">
+    <span class="hero-kicker">Target Architecture · Enterprise Production-Grade</span>
+    <h1>
+      LlullGen <span class="grad">AI / Agent Layer</span>
+    </h1>
+    <p>
+      A seven-layer architecture that moves agency from <em>implicit code paths</em> to <em>typed, versioned, governed contracts</em>.
+      Registries own capabilities; orchestration consumes them. LLMs classify and narrate; the control plane binds, budgets, and verifies.
+    </p>
+
+    <div class="hero-meta">
+      <div class="metric">
+        <div class="label">Current state score</div>
+        <div class="value warn">~2.65 / 5</div>
+      </div>
+      <div class="metric">
+        <div class="label">Target state score</div>
+        <div class="value good">≥ 3.4 / 5</div>
+      </div>
+      <div class="metric">
+        <div class="label">Core principle</div>
+        <div class="value">Agency as data</div>
+      </div>
+      <div class="metric">
+        <div class="label">Migration</div>
+        <div class="value warn">Incremental, capability-by-capability</div>
+      </div>
+    </div>
+
+    <div class="meter" aria-label="Maturity meter">
+      <div class="bar"><div class="fill" style="width:53%"></div></div>
+      <div class="cur-marker"><span style="left:53%">Now · 2.65</span><span style="left:68%">Target · 3.4</span></div>
+      <div class="ticks">
+        <span>0 · Absent</span>
+        <span>1 · Weak</span>
+        <span>2 · Partial</span>
+        <span>3 · Functional</span>
+        <span>4 · Strong</span>
+        <span>5 · Governed</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- LEGEND -->
+  <div class="legend" role="list">
+    <span class="chip" role="listitem"><span class="dot l1"></span>L1 Ingress &amp; Envelope</span>
+    <span class="chip" role="listitem"><span class="dot l2"></span>L2 Agentic Control Plane</span>
+    <span class="chip" role="listitem"><span class="dot l3"></span>L3 Interpretation &amp; Routing</span>
+    <span class="chip" role="listitem"><span class="dot l4"></span>L4 Planning</span>
+    <span class="chip" role="listitem"><span class="dot l5"></span>L5 Execution</span>
+    <span class="chip" role="listitem"><span class="dot l6"></span>L6 Verification</span>
+    <span class="chip" role="listitem"><span class="dot l7"></span>L7 Observability &amp; Governance</span>
+  </div>
+
+  <!-- ENTRY -->
+  <div class="flow-arrow" aria-hidden="true">
+    <div class="badge">Natural-language query · role · session · auth</div>
+    <div class="line down"></div>
+    <div class="caret"></div>
+  </div>
+
+  <!-- L1 -->
+  <section class="layer l1">
+    <div class="layer-head">
+      <div class="layer-index">1</div>
+      <h2>Ingress &amp; Request Envelope</h2>
+      <span class="tag">Produces typed RunEnvelope</span>
+    </div>
+    <p style="margin:0 0 12px;color:var(--ink-dim);font-size:13px;">
+      Entry boundary. Every run gets a stable <code>run_id</code>, an allocated budget, an auth scope, and a pre-screen for prompt injection. No agent runs without an envelope.
+    </p>
+    <div class="tiles">
+      <div class="tile enforcement">
+        <div class="t-title">Auth &amp; Rate Limit</div>
+        <div class="t-desc">Role + domain scoping; per-role rate buckets; request admission.</div>
+        <span class="t-tag">enforcement</span>
+      </div>
+      <div class="tile registry">
+        <div class="t-title">Budget Allocation</div>
+        <div class="t-desc">Reserves <code>BudgetCeiling</code> from the Budget Registry for the whole run.</div>
+        <span class="t-tag">registry</span>
+      </div>
+      <div class="tile deterministic">
+        <div class="t-title">Run ID Mint + Idempotency</div>
+        <div class="t-desc">Stable <code>run_id</code>; idempotency key for safe retries.</div>
+        <span class="t-tag">deterministic</span>
+      </div>
+      <div class="tile enforcement">
+        <div class="t-title">Prompt-Injection Pre-Screen</div>
+        <div class="t-desc">Pre-routing classifier; sanitizes conversation replay and pasted content.</div>
+        <span class="t-tag">enforcement</span>
+      </div>
+    </div>
+
+    <details>
+      <summary>RunEnvelope fields (contract between L1 and L3–L5)</summary>
+      <ul>
+        <li><code>run_id · session_id · role · domain · locale · auth_scope</code></li>
+        <li><code>budget_account : BudgetAccount · ceilings : BudgetCeiling</code></li>
+        <li><code>created_at · idempotency_key · injection_screen_verdict</code></li>
+      </ul>
+    </details>
+  </section>
+
+  <div class="flow-arrow"><div class="line"></div><div class="badge">RunEnvelope</div><div class="line down"></div><div class="caret"></div></div>
+
+  <!-- L2 -->
+  <section class="layer l2">
+    <div class="layer-head">
+      <div class="layer-index">2</div>
+      <h2>Agentic Control Plane</h2>
+      <span class="tag">Source of truth for capability</span>
+    </div>
+    <p style="margin:0 0 12px;color:var(--ink-dim);font-size:13px;">
+      Typed, versioned, governed registries. Every agentic artifact has <code>id · version · status · owners · changed_at</code>. Consulted — not prompted — at every stage.
+    </p>
+
+    <div class="cp-grid">
+      <div class="cp-tile">
+        <h4>🤖 Agent Registry</h4>
+        <p>AgentSpec: persona, I/O schemas, required context, peers, SLA.</p>
+        <div class="spec">AgentSpec.capabilities + peers[PeerAuthorization]</div>
+      </div>
+      <div class="cp-tile">
+        <h4>🔧 Tool Registry</h4>
+        <p>Typed I/O schemas, permissions, approval policy, retry spec.</p>
+        <div class="spec">ToolSpec.permissions: read | write | external | pii | destructive</div>
+      </div>
+      <div class="cp-tile">
+        <h4>🧠 Model Registry</h4>
+        <p>Providers × slots × versions × costs; fallback chain.</p>
+        <div class="spec">ModelSpec.slot: route | fast | code | thinking | embed</div>
+      </div>
+      <div class="cp-tile">
+        <h4>📝 Prompt Registry</h4>
+        <p>Versioned, templated, status-gated; zero inline rule blocks in agents.</p>
+        <div class="spec">PromptSpec { template: jinja, variables, test_cases }</div>
+      </div>
+      <div class="cp-tile">
+        <h4>🛡️ Policy Registry</h4>
+        <p>Core / domain / write / PII / cost / content packs, YAML-asserted at startup.</p>
+        <div class="spec">PolicyRule.detector: regex | ast | pydantic | predicate</div>
+      </div>
+      <div class="cp-tile">
+        <h4>💰 Budget Registry</h4>
+        <p>Per-role, per-agent, per-tool ceilings. No bypass path.</p>
+        <div class="spec">BudgetCeiling { max_llm_calls, max_cost_usd, max_depth, … }</div>
+      </div>
+      <div class="cp-tile">
+        <h4>🧳 Memory Registry</h4>
+        <p>Session / episodic / artifact lifetimes, write policies, scrub rules.</p>
+        <div class="spec">MemorySpec.storage: objectbus_hot|warm|cold | conv_db | vector | kv</div>
+      </div>
+      <div class="cp-tile">
+        <h4>🕸️ Capability Graph</h4>
+        <p>Who can call whom, at what depth, with what payload. O(1) queries.</p>
+        <div class="spec">CapabilityGraph.may_call(source, target, depth) → Decision</div>
+      </div>
+      <div class="cp-tile">
+        <h4>🏛️ Governance Service</h4>
+        <p>Owners, versions, approvals, deprecation, breaking-change detection.</p>
+        <div class="spec">status: draft | certified | deprecated · sunset_date</div>
+      </div>
+    </div>
+
+    <details>
+      <summary>GitOps layout — <code>/agency/</code></summary>
+      <ul>
+        <li><code>/agency/core/{agents,tools,models,prompts,policies,memory}/</code></li>
+        <li><code>/agency/domains/{qp,finance,…}/{agents,tools,prompts,policies,budgets.yaml}/</code></li>
+        <li><code>/agency/_schemas/</code> — JSON Schema per artifact type</li>
+        <li>PR merge → migrator syncs to Postgres with immutable <code>version</code> history</li>
+      </ul>
+    </details>
+  </section>
+
+  <div class="flow-arrow"><div class="line"></div><div class="badge">Policies + registries</div><div class="line down"></div><div class="caret"></div></div>
+
+  <!-- L3 -->
+  <section class="layer l3">
+    <div class="layer-head">
+      <div class="layer-index">3</div>
+      <h2>Interpretation &amp; Routing</h2>
+      <span class="tag">Produces typed RoutingDecision + AgentContext</span>
+    </div>
+    <div class="tiles">
+      <div class="tile deterministic">
+        <div class="t-title">R0 · Grounding Extractor</div>
+        <div class="t-desc">Deterministic tokens, years, months, locale from raw user text only.</div>
+        <span class="t-tag">deterministic</span>
+      </div>
+      <div class="tile llm">
+        <div class="t-title">R1 · Follow-up Resolver</div>
+        <div class="t-desc">Cheap LLM + GroundedTokens guardrails; emits typed FollowUpDecision.</div>
+        <span class="t-tag">LLM + guardrails</span>
+      </div>
+      <div class="tile registry">
+        <div class="t-title">R2 · Agent Router</div>
+        <div class="t-desc">Pydantic structured output bound to AgentRegistry.known_types(). No free-form JSON.</div>
+        <span class="t-tag">registry-bound</span>
+      </div>
+      <div class="tile registry">
+        <div class="t-title">R3 · Context Scoper</div>
+        <div class="t-desc">Assembles AgentContext with only the fields the routed agent declares as required.</div>
+        <span class="t-tag">registry-driven</span>
+      </div>
+      <div class="tile enforcement">
+        <div class="t-title">R4 · Clarification Gate</div>
+        <div class="t-desc">Short-circuits to user on <code>needs_clarification=true</code>; locale-aware messages.</div>
+        <span class="t-tag">enforcement</span>
+      </div>
+    </div>
+
+    <details>
+      <summary>RoutingDecision fields (contract between L3 and L4)</summary>
+      <ul>
+        <li><code>primary_agent · intent · confidence · needs_clarification · clarification_question</code></li>
+        <li><code>reuse_refs[] · grounded_tokens · follow_up_decision · evidence_spans</code></li>
+        <li>Cached by <code>(role, session, normalized_query)</code> with TTL</li>
+      </ul>
+    </details>
+  </section>
+
+  <div class="flow-arrow"><div class="line"></div><div class="badge">RoutingDecision + AgentContext</div><div class="line down"></div><div class="caret"></div></div>
+
+  <!-- L4 -->
+  <section class="layer l4">
+    <div class="layer-head">
+      <div class="layer-index">4</div>
+      <h2>Planning Layer</h2>
+      <span class="tag">Emits typed RunPlan (DAG)</span>
+    </div>
+    <div class="tiles">
+      <div class="tile registry">
+        <div class="t-title">P1 · Plan Proposer</div>
+        <div class="t-desc">Deterministic skeletons for common shapes; LLM assist only for non-standard DAGs.</div>
+        <span class="t-tag">deterministic + LLM</span>
+      </div>
+      <div class="tile deterministic">
+        <div class="t-title">P2 · Feasibility Checker</div>
+        <div class="t-desc">AgentSpec inputs satisfied? CapabilityGraph allows edges? ReuseRefs present &amp; correct grain?</div>
+        <span class="t-tag">deterministic</span>
+      </div>
+      <div class="tile enforcement">
+        <div class="t-title">P3 · Budget Allocator</div>
+        <div class="t-desc">Reserves per-node budget from the run's <code>BudgetAccount</code>; refuses plans that exceed envelope.</div>
+        <span class="t-tag">enforcement</span>
+      </div>
+      <div class="tile enforcement">
+        <div class="t-title">P4 · Authorization Binder</div>
+        <div class="t-desc">Row- and column-level data scopes; tool permissions attached per node.</div>
+        <span class="t-tag">enforcement</span>
+      </div>
+      <div class="tile deterministic">
+        <div class="t-title">P5 · Plan Assembler</div>
+        <div class="t-desc">Validated <code>RunPlan</code> committed to trace store; declared <code>output_schema</code>.</div>
+        <span class="t-tag">contract</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="flow-arrow"><div class="line"></div><div class="badge">RunPlan (typed DAG)</div><div class="line down"></div><div class="caret"></div></div>
+
+  <!-- L5 -->
+  <section class="layer l5">
+    <div class="layer-head">
+      <div class="layer-index">5</div>
+      <h2>Execution Layer</h2>
+      <span class="tag">DAG-driven, budget-aware, schema-validated</span>
+    </div>
+    <div class="tiles">
+      <div class="tile registry">
+        <div class="t-title">DAG Orchestrator</div>
+        <div class="t-desc">Topological batches · parallel within batch · bounded plan repair on failure.</div>
+        <span class="t-tag">orchestrator</span>
+      </div>
+      <div class="tile enforcement">
+        <div class="t-title">Agent Runner</div>
+        <div class="t-desc">Schema-validates I/O · enforces BudgetAccount · typed retries · structured exceptions.</div>
+        <span class="t-tag">enforcement</span>
+      </div>
+      <div class="tile enforcement">
+        <div class="t-title">A2A Message Bus</div>
+        <div class="t-desc">Typed payloads · CapabilityGraph-gated depth · conversation context propagated by default.</div>
+        <span class="t-tag">typed bus</span>
+      </div>
+      <div class="tile enforcement">
+        <div class="t-title">Tool Gateway</div>
+        <div class="t-desc">Schema + permissions + policy + approval + budget + telemetry. Single chokepoint.</div>
+        <span class="t-tag">gateway</span>
+      </div>
+      <div class="tile enforcement">
+        <div class="t-title">Model Gateway</div>
+        <div class="t-desc">Slot resolution · structured output enforcement · cache · fallback chain.</div>
+        <span class="t-tag">gateway</span>
+      </div>
+      <div class="tile deterministic">
+        <div class="t-title">Deterministic Rewriters</div>
+        <div class="t-desc">SelectOnlyGuard · UnionOrderLimit · EntityExactMatch · DateBoundary · AdditivityGuard.</div>
+        <span class="t-tag">deterministic</span>
+      </div>
+      <div class="tile enforcement">
+        <div class="t-title">Policy Gateway</div>
+        <div class="t-desc">Core DML/DDL always block · domain packs YAML-asserted · scoped modes (observe | warn | block_retry).</div>
+        <span class="t-tag">gateway</span>
+      </div>
+      <div class="tile deterministic">
+        <div class="t-title">Executor &amp; Retry</div>
+        <div class="t-desc">Pooled connections · statement timeouts · failure-kind-scoped retries.</div>
+        <span class="t-tag">runtime</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="flow-arrow"><div class="line"></div><div class="badge">AgentResult + Tool outputs + object_ids</div><div class="line down"></div><div class="caret"></div></div>
+
+  <!-- L6 -->
+  <section class="layer l6">
+    <div class="layer-head">
+      <div class="layer-index">6</div>
+      <h2>Verification Layer</h2>
+      <span class="tag">Truthfulness &amp; bounded repair</span>
+    </div>
+    <div class="tiles">
+      <div class="tile deterministic">
+        <div class="t-title">V1 · Structural Validator</div>
+        <div class="t-desc">Response matches declared <code>output_schema</code>? Cited terms exist in the plan?</div>
+        <span class="t-tag">deterministic</span>
+      </div>
+      <div class="tile deterministic">
+        <div class="t-title">V2 · Deterministic Grounder</div>
+        <div class="t-desc">Extracts FactualAssertions from ObjectBus; Reconciler checks synthesis text (no LLM).</div>
+        <span class="t-tag">deterministic</span>
+      </div>
+      <div class="tile llm">
+        <div class="t-title">V3 · Critic Pass (optional)</div>
+        <div class="t-desc">Bounded, typed, budget-accounted; advisory only — never overrides programmatic verdict.</div>
+        <span class="t-tag">LLM-bounded</span>
+      </div>
+      <div class="tile enforcement">
+        <div class="t-title">V4 · Plan Repair</div>
+        <div class="t-desc">One typed RepairRequest round on failure; then hard-fail with audit record.</div>
+        <span class="t-tag">enforcement</span>
+      </div>
+    </div>
+
+    <details>
+      <summary>Why this revives the disabled validator-reconciler loop safely</summary>
+      <ul>
+        <li>Blocking gate uses <strong>only programmatic assertions</strong> — no hallucinated validator claims.</li>
+        <li>LLM critic is <strong>advisory</strong>, confidence-scored, and budget-gated.</li>
+        <li>Repair is <strong>bounded</strong>: one round, then fail-closed with a full audit trail.</li>
+      </ul>
+    </details>
+  </section>
+
+  <div class="flow-arrow"><div class="line"></div><div class="badge">Verified response + LineageRecord</div><div class="line down"></div><div class="caret"></div></div>
+
+  <!-- L7 -->
+  <section class="layer l7">
+    <div class="layer-head">
+      <div class="layer-index">7</div>
+      <h2>Observability &amp; Governance Backplane</h2>
+      <span class="tag">Cross-cutting</span>
+    </div>
+    <div class="cross">
+      <div class="tile governance">
+        <div class="t-title">OpenTelemetry Tracing</div>
+        <div class="t-desc">Span per stage · tokens, cost, latency, version attrs · exported to OpenSearch backend.</div>
+        <span class="t-tag">observability</span>
+      </div>
+      <div class="tile governance">
+        <div class="t-title">Prompt / Response Archive</div>
+        <div class="t-desc">Full I/O retained per run; versioned &amp; searchable; respects data_classification.</div>
+        <span class="t-tag">governance</span>
+      </div>
+      <div class="tile governance">
+        <div class="t-title">Cost &amp; Latency Telemetry</div>
+        <div class="t-desc">Per-slot, per-agent, per-tool, per-domain; budget overrun alarms.</div>
+        <span class="t-tag">observability</span>
+      </div>
+      <div class="tile governance">
+        <div class="t-title">Run Lineage Store</div>
+        <div class="t-desc">Routing + plan + agents + tools + policies + verification verdict per <code>run_id</code>.</div>
+        <span class="t-tag">governance</span>
+      </div>
+      <div class="tile governance">
+        <div class="t-title">Golden Eval Harness</div>
+        <div class="t-desc">Per-domain (query → routing → plan → response shape) goldens; three CI gates.</div>
+        <span class="t-tag">quality</span>
+      </div>
+      <div class="tile governance">
+        <div class="t-title">Drift Detection</div>
+        <div class="t-desc">Routing distribution drift · prompt version divergence · cost-per-query outliers.</div>
+        <span class="t-tag">governance</span>
+      </div>
+      <div class="tile governance">
+        <div class="t-title">Impact Analysis</div>
+        <div class="t-desc">On PR: which runs, plans, agents reference the changed prompt / agent / tool / model.</div>
+        <span class="t-tag">governance</span>
+      </div>
+      <div class="tile governance">
+        <div class="t-title">Run Inspection UI</div>
+        <div class="t-desc">Per-<code>run_id</code>: envelope, routing, plan, calls, verification, cost, replay button.</div>
+        <span class="t-tag">debuggability</span>
+      </div>
+      <div class="tile governance">
+        <div class="t-title">Audit Log</div>
+        <div class="t-desc">Approvals, deprecations, policy-mode flips, canary outcomes, budget-enforce toggles.</div>
+        <span class="t-tag">compliance</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- KPIs / SUMMARY -->
+  <section class="summary-grid" aria-label="Acceptance summary">
+    <div class="summary-card good">
+      <div class="kpi">100 %</div>
+      <h3>Typed artifacts</h3>
+      <p>Every agent, tool, model, prompt, policy carries <code>id · version · status · owners</code>. Nothing ships uncertified to production.</p>
+    </div>
+    <div class="summary-card">
+      <div class="kpi">1 Plan</div>
+      <h3>Canonical run contract</h3>
+      <p>One <code>RunPlan</code> (typed DAG) from routing to execution. No <code>pipeline</code> legacy field. No hidden control flow in agents.</p>
+    </div>
+    <div class="summary-card">
+      <div class="kpi">0 bypass</div>
+      <h3>Budget guard is absolute</h3>
+      <p>Every LLM call, tool call, helper dispatch passes through <code>BudgetGuard</code>. Per-request ceilings enforced, not advisory.</p>
+    </div>
+    <div class="summary-card warn">
+      <div class="kpi">≈ 150–250 ms</div>
+      <h3>Control-plane overhead</h3>
+      <p>Registry lookups and plan assembly are bounded; user-perceived latency is dominated by intentional LLM work, not bookkeeping.</p>
+    </div>
+    <div class="summary-card">
+      <div class="kpi">N goldens</div>
+      <h3>Per-domain regressions</h3>
+      <p>(query → routing → plan → shape) fixtures in CI. Routing gate · plan gate · response-shape gate block deploys.</p>
+    </div>
+    <div class="summary-card good">
+      <div class="kpi">Every run traceable</div>
+      <h3>Lineage ⇒ Trust</h3>
+      <p>Responses carry a full <code>LineageRecord</code>: routing, plan, agents, tools, policies, verification verdict — all versioned.</p>
+    </div>
+  </section>
+
+  <footer>
+    Target Architecture · AI / Agent Layer — <code>LlullGen</code> · agency as data, not code paths.
+  </footer>
+</div>
+</body>
+</html>
